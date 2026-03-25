@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhD Lab Research Network</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg2: #f8f9fc;
+    --text: #1a1f36;
+    --muted: #8b92ad;
+    --border: rgba(0,0,0,0.07);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Google Sans', 'Helvetica Neue', Arial, sans-serif;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #header {
+    padding: 14px 20px 10px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  #header h1 {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: -0.01em;
+  }
+  #header span {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  #canvas-wrap {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+  svg#net {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #footer {
+    padding: 8px 20px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  #status {
+    font-size: 11px;
+    color: var(--muted);
+    flex: 1;
+    min-width: 180px;
+  }
+  #legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+  }
+  .leg {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10.5px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .leg-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+</style>
+</head>
+<body>
+<div id="header">
+  <h1>Photoinduced Dynamics Lab</h1>
+  <span>SKKU Chemistry · Research Network</span>
+</div>
+
+<div id="canvas-wrap">
+  <svg id="net"></svg>
+</div>
+
+<div id="footer">
+  <div id="status">Hover over a node to explore connections</div>
+  <div id="legend"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script>
+const CLUSTERS = [
+  { id:0, name:'Time-Resolved Spectroscopy', fill:'#3b82f6', ring:'#93c5fd', bg:'rgba(59,130,246,0.07)' },
+  { id:1, name:'Charge Transfer',            fill:'#f59e0b', ring:'#fcd34d', bg:'rgba(245,158,11,0.07)'  },
+  { id:2, name:'Exciton Dynamics',           fill:'#7c3aed', ring:'#c4b5fd', bg:'rgba(124,58,237,0.07)' },
+  { id:3, name:'Low-Dimensional Materials',  fill:'#059669', ring:'#6ee7b7', bg:'rgba(5,150,105,0.07)'  },
+  { id:4, name:'Quantum Science',            fill:'#db2777', ring:'#f9a8d4', bg:'rgba(219,39,119,0.07)' },
+  { id:5, name:'Mol. Photophysics',          fill:'#ea580c', ring:'#fdba74', bg:'rgba(234,88,12,0.07)'  },
+];
+
+const NODES = [
+  // ── Center ──────────────────────────────────────────────────────────────
+  { id:0,  label:'PhD Lab\nPhotoinduced\nDynamics',     cl:-1, r:46 },
+
+  // ── Cluster 0  Time-Resolved Spectroscopy ───────────────────────────────
+  { id:1,  label:'Time-Resolved\nSpectroscopy',         cl:0,  r:36 },
+  { id:2,  label:'Transient\nAbsorption',               cl:0,  r:28 },
+  { id:3,  label:'2DES',                                cl:0,  r:22 },
+  { id:4,  label:'TRPL',                                cl:0,  r:20 },
+  { id:5,  label:'TCSPC',                               cl:0,  r:20 },
+  { id:6,  label:'TR-ISRS',                             cl:0,  r:21 },
+
+  // ── Cluster 1  Charge Transfer ──────────────────────────────────────────
+  { id:7,  label:'Charge\nTransfer',                    cl:1,  r:34 },
+  { id:8,  label:'Uphill CT',                           cl:1,  r:23 },
+  { id:9,  label:'Donor–\nAcceptor',                    cl:1,  r:25 },
+  { id:10, label:'Hot\nCarriers',                       cl:1,  r:23 },
+  { id:11, label:'e⁻\nTransfer',                        cl:1,  r:21 },
+
+  // ── Cluster 2  Exciton Dynamics ─────────────────────────────────────────
+  { id:12, label:'Exciton\nDynamics',                   cl:2,  r:34 },
+  { id:13, label:'Singlet\nFission',                    cl:2,  r:29 },
+  { id:14, label:'Energy\nTransfer',                    cl:2,  r:25 },
+  { id:15, label:'Excimer',                             cl:2,  r:20 },
+  { id:16, label:'Light\nHarvesting',                   cl:2,  r:25 },
+
+  // ── Cluster 3  Low-Dimensional Materials ────────────────────────────────
+  { id:17, label:'Low-Dimensional\nMaterials',          cl:3,  r:36 },
+  { id:18, label:'Plasmonic\nNanostructures',           cl:3,  r:29 },
+  { id:19, label:'Au\nNanoparticles',                   cl:3,  r:23 },
+  { id:20, label:'Ag\nClusters',                        cl:3,  r:23 },
+  { id:21, label:'Hetero-\nstructure',                  cl:3,  r:25 },
+  { id:23, label:'QDs',                                 cl:3,  r:19 },
+
+  // ── Cluster 4  Quantum Science ──────────────────────────────────────────
+  { id:24, label:'Quantum\nScience',                    cl:4,  r:34 },
+  { id:25, label:'Quantum\nMetrology',                  cl:4,  r:27 },
+  { id:26, label:'Quantum\nImaging',                    cl:4,  r:25 },
+  { id:27, label:'Vibronic\nWavepackets',               cl:4,  r:27 },
+  { id:28, label:'Coherence\nControl',                  cl:4,  r:25 },
+
+  // ── Cluster 5  Mol. Photophysics ────────────────────────────────────────
+  { id:29, label:'Molecular\nPhotophysics',             cl:5,  r:34 },
+  { id:30, label:'TADF',                                cl:5,  r:20 },
+  { id:31, label:'Melanin',                             cl:5,  r:22 },
+  { id:32, label:'Flavonoids',                          cl:5,  r:21 },
+  { id:33, label:'CPL /\nChiral Pt',                   cl:5,  r:25 },
+  { id:34, label:'BODIPY-CPP\nNanorings',              cl:5,  r:27 },
+  { id:35, label:'PDI',                                 cl:5,  r:22 },
+];
+
+const LINKS = [
+  // ── center → cluster hubs ───────────────────────────────────────────────
+  [0,1],[0,7],[0,12],[0,17],[0,24],[0,29],
+
+  // ── Cluster 0 : Time-Resolved Spectroscopy ──────────────────────────────
+  [1,2],[1,3],[1,4],[1,5],[1,6],
+
+  // ── Cluster 1 : Charge Transfer ─────────────────────────────────────────
+  [7,8],[7,9],[7,10],[7,11],
+
+  // ── Cluster 2 : Exciton Dynamics ────────────────────────────────────────
+  [12,13],[12,14],[12,15],[12,16],
+
+  // ── Cluster 3 : Low-Dimensional Materials ───────────────────────────────
+  [17,18],[17,21],[17,23],          // hub → sub-groups
+  [18,19],[18,20],                  // Plasmonic sub
+
+  // ── Cluster 4 : Quantum Science ─────────────────────────────────────────
+  [24,25],[24,26],[24,27],[24,28],
+
+  // ── Cluster 5 : Mol. Photophysics ───────────────────────────────────────
+  [29,30],[29,31],[29,32],[29,33],[29,34],[29,35],
+
+  // ── Cross-cluster ────────────────────────────────────────────────────────
+  // TA probes both CT and Exciton dynamics
+  [2,7],[2,12],
+  // 2DES resolves vibronic wavepackets
+  [3,27],
+  // TR-ISRS ↔ Vibronic Wavepackets
+  [6,27],
+  // Coherence Control ↔ Exciton Dynamics
+  [28,12],
+  // Coherence Control ↔ Singlet Fission (spin coherence)
+  [28,13],
+  // Singlet Fission ↔ Donor-Acceptor
+  [13,9],
+  // Hot Carriers ↔ Heterostructure
+  [10,21],
+  // Hot Carriers ↔ QDs
+  [10,23],
+  // TADF ↔ Charge Transfer (CT-state emitters)
+  [30,7],
+  // PDI ↔ Charge Transfer (PDI as acceptor in D-A CT systems)
+  [35,7],
+  // PDI ↔ Exciton Dynamics (PDI excimer / SF)
+  [35,12],
+  // PDI ↔ Singlet Fission
+  [35,13],
+  // BODIPY-CPP ↔ Exciton Dynamics
+  [34,12],
+  // Light Harvesting ↔ Energy Transfer
+  [16,14],
+  // Ag Clusters ↔ Exciton Dynamics
+  [20,12],
+  // Quantum Metrology ↔ TR Spectroscopy
+  [25,1],
+];
+
+const nData = NODES.map(n => ({...n}));
+const lData = LINKS.map(([s,t]) => ({ source: s, target: t }));
+const adj = new Map();
+nData.forEach(n => adj.set(n.id, new Set()));
+LINKS.forEach(([s,t]) => { adj.get(s).add(t); adj.get(t).add(s); });
+
+function getWH() {
+  const wrap = document.getElementById('canvas-wrap');
+  return [wrap.clientWidth || 800, wrap.clientHeight || 500];
+}
+
+let [W, H] = getWH();
+const ANGLES = [-Math.PI/2, -Math.PI/6, Math.PI/6, Math.PI/2, 5*Math.PI/6, -5*Math.PI/6];
+
+const svg = d3.select('#net').attr('viewBox', `0 0 ${W} ${H}`);
+
+// Subtle background rings
+const ringG = svg.append('g').attr('id','rings');
+function drawRings() {
+  ringG.selectAll('*').remove();
+  const cx=W/2, cy=H/2, maxR=Math.min(W,H)*0.44;
+  [0.28,0.52,0.76,1.0].forEach(f => {
+    ringG.append('circle')
+      .attr('cx',cx).attr('cy',cy).attr('r',maxR*f)
+      .attr('fill','none').attr('stroke','#e8eaf2')
+      .attr('stroke-width',0.5).attr('stroke-dasharray','2 5');
+  });
+}
+drawRings();
+
+const linkG = svg.append('g');
+const nodeG = svg.append('g');
+
+const linkEl = linkG.selectAll('line').data(lData).join('line')
+  .attr('stroke','#d1d5e8')
+  .attr('stroke-width', 0.8);
+
+const nodeEl = nodeG.selectAll('g').data(nData).join('g')
+  .style('cursor','default');
+
+// Circle background
+nodeEl.append('circle')
+  .attr('r', d => d.r + 3)
+  .attr('fill', d => {
+    if (d.cl < 0) return 'rgba(99,102,141,0.06)';
+    return CLUSTERS[d.cl].bg;
+  })
+  .attr('stroke', 'none');
+
+// Main circle
+nodeEl.append('circle')
+  .attr('r', d => d.r)
+  .attr('fill', d => {
+    if (d.cl < 0) return '#f1f2f9';
+    return CLUSTERS[d.cl].bg.replace('0.07','0.12');
+  })
+  .attr('stroke', d => d.cl < 0 ? '#6b7280' : CLUSTERS[d.cl].ring)
+  .attr('stroke-width', d => d.cl < 0 ? 1.5 : 1);
+
+nodeEl.each(function(d) {
+  const g = d3.select(this);
+  const parts = d.label.split('\n');
+  const lh = 12.5;
+  const totalH = parts.length * lh;
+  const sy = -totalH/2 + lh*0.55;
+  const clr = d.cl < 0 ? '#374151' : CLUSTERS[d.cl].fill;
+  parts.forEach((line, i) => {
+    g.append('text')
+      .attr('text-anchor','middle')
+      .attr('dominant-baseline','central')
+      .attr('y', sy + i * lh)
+      .attr('fill', clr)
+      .attr('font-size', d.r >= 30 ? '10.5px' : '9.5px')
+      .attr('font-weight', i === 0 ? '600' : '400')
+      .attr('font-family', "'Google Sans', 'Helvetica Neue', Arial, sans-serif")
+      .text(line);
+  });
+});
+
+nodeEl
+  .on('mouseenter', function(ev, d) {
+    const co = adj.get(d.id);
+    nodeEl.style('opacity', n => n.id === d.id || co.has(n.id) ? 1 : 0.1);
+    linkEl
+      .style('opacity', l => {
+        const si = typeof l.source==='object'?l.source.id:l.source;
+        const ti = typeof l.target==='object'?l.target.id:l.target;
+        return si===d.id||ti===d.id ? 1 : 0.05;
+      })
+      .attr('stroke-width', l => {
+        const si = typeof l.source==='object'?l.source.id:l.source;
+        const ti = typeof l.target==='object'?l.target.id:l.target;
+        return si===d.id||ti===d.id ? 1.8 : 0.8;
+      })
+      .attr('stroke', l => {
+        const si = typeof l.source==='object'?l.source.id:l.source;
+        const ti = typeof l.target==='object'?l.target.id:l.target;
+        if (si===d.id||ti===d.id) return d.cl>=0 ? CLUSTERS[d.cl].fill : '#6b7280';
+        return '#d1d5e8';
+      });
+    const clName = d.cl>=0 ? '  ·  '+CLUSTERS[d.cl].name : '  ·  PI: Taeyeon Kim, SKKU';
+    document.getElementById('status').textContent = d.label.replace(/\n/g,' ') + clName;
+  })
+  .on('mouseleave', function() {
+    nodeEl.style('opacity',1);
+    linkEl.style('opacity',0.7).attr('stroke-width',0.8).attr('stroke','#d1d5e8');
+    document.getElementById('status').textContent = 'Hover over a node to explore connections';
+  });
+
+function clusterForce(W, H) {
+  let ns;
+  const R = Math.min(W,H) * 0.36;
+  function f(alpha) {
+    for (const n of ns) {
+      if (n.cl < 0) continue;
+      const a = ANGLES[n.cl];
+      const tx = W/2 + R * Math.cos(a);
+      const ty = H/2 + R * Math.sin(a);
+      n.vx += (tx - n.x) * 0.055 * alpha;
+      n.vy += (ty - n.y) * 0.055 * alpha;
+    }
+  }
+  f.initialize = x => { ns = x; };
+  return f;
+}
+
+nData.forEach(n => {
+  const R = Math.min(W,H) * 0.36;
+  if (n.cl < 0) { n.x = W/2; n.y = H/2; return; }
+  const a = ANGLES[n.cl];
+  n.x = W/2 + R*Math.cos(a) + (Math.random()-.5)*44;
+  n.y = H/2 + R*Math.sin(a) + (Math.random()-.5)*44;
+});
+
+const sim = d3.forceSimulation(nData)
+  .force('link', d3.forceLink(lData).id(d=>d.id)
+    .distance(d => {
+      const s=d.source,t=d.target;
+      if (typeof s==='object') {
+        if (s.cl<0||t.cl<0) return Math.min(W,H)*0.32;
+        return s.cl===t.cl ? 60 : 105;
+      }
+      return 90;
+    }).strength(0.3))
+  .force('charge', d3.forceManyBody().strength(d => -(d.r*d.r*0.28+190)))
+  .force('center', d3.forceCenter(W/2, H/2).strength(0.04))
+  .force('collision', d3.forceCollide().radius(d=>d.r+9).strength(0.9))
+  .force('cluster', clusterForce(W, H))
+  .alphaDecay(0.012);
+
+sim.on('tick', () => {
+  nData.forEach(n => {
+    n.x = Math.max(n.r+6, Math.min(W-n.r-6, n.x));
+    n.y = Math.max(n.r+6, Math.min(H-n.r-6, n.y));
+  });
+  linkEl
+    .attr('x1',d=>d.source.x).attr('y1',d=>d.source.y)
+    .attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);
+  nodeEl.attr('transform',d=>`translate(${d.x.toFixed(1)},${d.y.toFixed(1)})`);
+});
+
+// Legend
+const leg = document.getElementById('legend');
+CLUSTERS.forEach(c => {
+  const div = document.createElement('div'); div.className='leg';
+  const dot = document.createElement('div'); dot.className='leg-dot';
+  dot.style.background = c.fill;
+  const sp = document.createElement('span'); sp.textContent = c.name;
+  div.appendChild(dot); div.appendChild(sp); leg.appendChild(div);
+});
+
+// Resize
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    [W, H] = getWH();
+    svg.attr('viewBox', `0 0 ${W} ${H}`);
+    drawRings();
+    sim.force('center', d3.forceCenter(W/2,H/2).strength(0.04));
+    sim.force('cluster', clusterForce(W,H));
+    sim.alpha(0.3).restart();
+  }, 200);
+});
+</script>
+</body>
+</html>
